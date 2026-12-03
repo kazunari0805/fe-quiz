@@ -121,7 +121,7 @@ select {
 .progress-bar { height: 6px; background: var(--border); border-radius: 3px; margin-bottom: 12px; overflow: hidden; }
 #progress-fill { height: 100%; background: var(--primary); width: 0; transition: width 0.25s; }
 
-.question { font-size: 1.05rem; margin: 0 0 14px; }
+.question { font-size: 1.05rem; margin: 0 0 14px; white-space: pre-line; }
 
 .code {
   background: var(--code-bg);
@@ -300,4 +300,17 @@ html { -webkit-text-size-adjust: 100%; }
   .code { font-size: 0.8rem; padding: 10px; }
   .card { padding: 16px; }
   .rate-bar { display: none; }
+}
+
+/* 事例問題の資料（本文中の表・ルールなど）。折り返して表示する */
+.code.material {
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-x: visible;
+}
+#feedback-explanation, .review-body .explain { white-space: pre-line; }
+@media (max-width: 480px) {
+  .code.material { font-size: 0.88rem; }
 }

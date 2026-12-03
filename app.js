@@ -13,7 +13,7 @@
   }
   try { sessionStorage.removeItem("quiz-reloaded"); } catch { /* 何もしない */ }
 
-  const LABELS = ["ア", "イ", "ウ", "エ"];
+  const LABELS = ["ア", "イ", "ウ", "エ", "オ", "カ", "キ", "ク", "ケ"];
   const ALL = "すべて";
   const PASS_SCORE = 600;
   const CURRENT_EXAM_KEY = "quiz-current-exam";
@@ -60,17 +60,17 @@
           name: "科目A・科目B", minutes: 120,
           desc: "60問・120分（科目A 48問・科目B 12問）",
           plan: [
-            { n: 12, match: (q) => q.field === "データマネジメント" },
-            { n: 12, match: (q) => q.field === "データ分析・利活用" },
-            { n: 8, match: (q) => q.field === "AI利活用" },
-            { n: 4, match: (q) => q.field === "データベース" },
-            { n: 4, match: (q) => q.field === "セキュリティ" },
-            { n: 8, match: (q) => q.field === "倫理・法規" },
+            { n: 20, match: (q) => q.field === "データマネジメント" },
+            { n: 10, match: (q) => q.field === "データ分析・利活用" },
+            { n: 6, match: (q) => q.field === "AI利活用" },
+            { n: 3, match: (q) => q.field === "データベース" },
+            { n: 3, match: (q) => q.field === "セキュリティ" },
+            { n: 6, match: (q) => q.field === "倫理・法規" },
             { n: 12, match: (q) => q.field === "科目B" },
           ],
         },
       },
-      note: "※ 2027年度に新設予定の試験です。問題数・試験時間は報道されている検討状況に基づく暫定の設定で、科目Aの分野ごとの配分は独自の想定です。問題は IPA のシラバス案 Ver.0.1 を参考にしたオリジナル問題です。",
+      note: "※ 2027年度に新設予定の試験です。問題数・試験時間は IPA の検討状況に基づく暫定の設定で、科目Aの分野ごとの配分は IPA のサンプル問題の傾向（データマネジメント分野が中心）を踏まえた独自の想定です。問題は IPA のシラバス案 Ver.0.1 とサンプル問題を参考にしたオリジナル問題と、IPA のサンプル問題（出典を表示）です。",
     },
   };
 
@@ -134,6 +134,36 @@
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
+  }
+
+  // 選択肢の並び。fixedOrder の問題（組合せの解答群など）は並べ替えない
+  function choiceOrder(q, shuffleChoices) {
+    const idx = q.choices.map((_, i) => i);
+    return shuffleChoices && !q.fixedOrder ? shuffle(idx) : idx;
+  }
+
+  // プログラム・表（code）または事例の資料（material）を表示する
+  function setMaterial(el, q) {
+    const text = q.code || q.material || "";
+    el.textContent = text;
+    el.classList.toggle("hidden", !text);
+    el.classList.toggle("material", !q.code && !!q.material);
+  }
+
+  function categoryText(q) {
+    return `${q.field}｜${q.category}${q.source ? "｜IPAサンプル問題" : ""}`;
+  }
+
+  // 解説中の選択肢の参照（「（イ）」「2番目」）を、画面に表示している並びの記号に置き換える
+  function explanationText(q, order) {
+    const label = (orig) => LABELS[order ? order.indexOf(orig) : orig] || LABELS[orig];
+    let text = q.explanation
+      .replace(/（([アイウエオカキクケ])）/g, (m, l) => `（${label(LABELS.indexOf(l))}）`)
+      .replace(/([1-9])番目/g, (m, d) => label(Number(d) - 1));
+    if (q.source) text += `
+
+出典：${q.source}`;
+    return text;
   }
 
   function showScreen(name) {
@@ -253,7 +283,7 @@
     session = {
       items: shuffle(questions).map((q) => ({
         q,
-        order: shuffleChoices ? shuffle([0, 1, 2, 3]) : [0, 1, 2, 3],
+        order: choiceOrder(q, shuffleChoices),
       })),
       index: 0,
       answers: [],
@@ -269,17 +299,11 @@
     session.answered = false;
 
     $("quiz-progress").textContent = `${index + 1} / ${items.length} 問`;
-    $("quiz-category").textContent = `${q.field}｜${q.category}`;
+    $("quiz-category").textContent = categoryText(q);
     $("progress-fill").style.width = `${(index / items.length) * 100}%`;
     $("quiz-question").textContent = q.question;
 
-    const code = $("quiz-code");
-    if (q.code) {
-      code.textContent = q.code;
-      code.classList.remove("hidden");
-    } else {
-      code.classList.add("hidden");
-    }
+    setMaterial($("quiz-code"), q);
 
     const box = $("quiz-choices");
     box.innerHTML = "";
@@ -315,7 +339,7 @@
     const res = $("feedback-result");
     res.textContent = ok ? "○ 正解！" : `× 不正解（正解は ${LABELS[correctPos]}）`;
     res.className = "result " + (ok ? "ok" : "ng");
-    $("feedback-explanation").textContent = q.explanation;
+    $("feedback-explanation").textContent = explanationText(q, order);
     $("quiz-feedback").classList.remove("hidden");
 
     const r = records[q.id] || { tries: 0, correct: 0, lastCorrect: null };
@@ -425,7 +449,7 @@
     exam = {
       type,
       ids: qs.map((q) => q.id),
-      orders: qs.map(() => (shuffleChoices ? shuffle([0, 1, 2, 3]) : [0, 1, 2, 3])),
+      orders: qs.map((q) => choiceOrder(q, shuffleChoices)),
       answers: qs.map(() => null),
       flags: qs.map(() => false),
       index: 0,
@@ -479,11 +503,9 @@
     const q = byId.get(exam.ids[i]);
     const order = exam.orders[i];
     $("exam-progress").textContent = `問 ${i + 1} / ${exam.ids.length}`;
-    $("exam-category").textContent = `${q.field}｜${q.category}`;
+    $("exam-category").textContent = categoryText(q);
     $("exam-question").textContent = q.question;
-    const code = $("exam-code");
-    code.textContent = q.code || "";
-    code.classList.toggle("hidden", !q.code);
+    setMaterial($("exam-code"), q);
 
     const box = $("exam-choices");
     box.innerHTML = "";
@@ -521,6 +543,7 @@
   function selectExamChoice(pos) {
     const i = exam.index;
     const orig = exam.orders[i][pos];
+    if (orig === undefined) return;
     exam.answers[i] = exam.answers[i] === orig ? null : orig; // 同じ選択肢をもう一度押すと取り消し
     saveExam();
     renderExamQuestion();
@@ -637,10 +660,10 @@
       html += `<details class="review-item"><summary>${mark}<span class="qtext">問${n + 1}　${esc(q.question)}</span></summary>
         <div class="review-body">
           <p>${esc(q.question)}</p>
-          ${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ""}
+          ${q.code ? `<pre class="code">${esc(q.code)}</pre>` : q.material ? `<pre class="code material">${esc(q.material)}</pre>` : ""}
           ${chosen === null ? '<p class="muted">未解答</p>' : ""}
           <ul>${choices}</ul>
-          <p><b>解説</b>　${esc(q.explanation)}</p>
+          <p class="explain"><b>解説</b>　${esc(explanationText(q, order))}</p>
         </div></details>`;
     });
     $("exam-review").innerHTML = html || '<p class="empty">間違えた問題はありません。</p>';
@@ -695,13 +718,13 @@
 
   document.addEventListener("keydown", (e) => {
     if (exam && !$("screen-exam").classList.contains("hidden")) {
-      if (e.key >= "1" && e.key <= "4") selectExamChoice(Number(e.key) - 1);
+      if (/^[1-9]$/.test(e.key)) selectExamChoice(Number(e.key) - 1);
       else if (e.key === "ArrowLeft") goExam(exam.index - 1);
       else if (e.key === "ArrowRight") goExam(exam.index + 1);
       return;
     }
     if ($("screen-quiz").classList.contains("hidden")) return;
-    if (e.key >= "1" && e.key <= "4") {
+    if (/^[1-9]$/.test(e.key)) {
       const b = $("quiz-choices").children[Number(e.key) - 1];
       if (b && !b.disabled) b.click();
     } else if (e.key === "Enter" && session && session.answered) {
