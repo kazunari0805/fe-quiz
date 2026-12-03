@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>基本情報 問題集</title>
+  <meta name="description" content="基本情報技術者試験の問題集・模擬試験アプリ">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e222a" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="基本情報">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1 id="home-link">基本情報 問題集</h1>
+  </header>
+
+  <main id="app">
+    <!-- ホーム画面 -->
+    <section id="screen-home" class="screen">
+      <div class="card">
+        <h2>出題設定</h2>
+        <div class="form-row">
+          <label>分野</label>
+          <div id="field-options" class="chip-group"></div>
+        </div>
+        <div class="form-row">
+          <label for="count-select">問題数</label>
+          <select id="count-select">
+            <option value="5">5問</option>
+            <option value="10" selected>10問</option>
+            <option value="20">20問</option>
+            <option value="0">すべて</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label class="checkbox"><input type="checkbox" id="shuffle-choices" checked> 選択肢の順番をシャッフル</label>
+        </div>
+        <div class="actions">
+          <button id="start-btn" class="btn primary">学習をはじめる</button>
+          <button id="review-btn" class="btn">間違えた問題を復習（<span id="wrong-count">0</span>問）</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>模擬試験</h2>
+        <p class="desc">本番と同じ問題数・試験時間・出題配分で解きます。解答中は正誤を表示せず、提出後にまとめて採点します。</p>
+        <ul class="exam-types">
+          <li><strong>科目A</strong>　60問・90分（テクノロジ系41問・マネジメント系7問・ストラテジ系12問）</li>
+          <li><strong>科目B</strong>　20問・100分（アルゴリズムとプログラミング16問・情報セキュリティ4問）</li>
+        </ul>
+        <div class="actions">
+          <button id="exam-start-btn" class="btn primary">科目Aをはじめる</button>
+          <button id="exam-b-start-btn" class="btn primary">科目Bをはじめる</button>
+          <button id="exam-resume-btn" class="btn hidden">中断した試験を再開（<span id="exam-resume-info"></span>）</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>学習記録</h2>
+          <button id="reset-btn" class="btn small ghost">記録をリセット</button>
+        </div>
+        <div id="stats"></div>
+      </div>
+    </section>
+
+    <!-- 出題画面 -->
+    <section id="screen-quiz" class="screen hidden">
+      <div class="quiz-top">
+        <span id="quiz-progress"></span>
+        <span id="quiz-category" class="tag"></span>
+      </div>
+      <div class="progress-bar"><div id="progress-fill"></div></div>
+      <div class="card">
+        <p id="quiz-question" class="question"></p>
+        <pre id="quiz-code" class="code hidden"></pre>
+        <div id="quiz-choices" class="choices"></div>
+        <div id="quiz-feedback" class="feedback hidden">
+          <p id="feedback-result" class="result"></p>
+          <p id="feedback-explanation"></p>
+        </div>
+        <div class="actions">
+          <button id="next-btn" class="btn primary hidden">次の問題へ</button>
+          <button id="quit-btn" class="btn ghost">中断する</button>
+        </div>
+      </div>
+      <p class="hint">キーボード: 1〜4 で解答、Enter で次へ</p>
+    </section>
+
+    <!-- 模擬試験画面 -->
+    <section id="screen-exam" class="screen hidden">
+      <div class="exam-bar">
+        <span id="exam-timer" class="timer">90:00</span>
+        <span id="exam-answered" class="muted"></span>
+        <button id="exam-submit-btn" class="btn small primary">提出する</button>
+      </div>
+      <div class="card">
+        <div class="quiz-top">
+          <span id="exam-progress"></span>
+          <span id="exam-category" class="tag"></span>
+        </div>
+        <p id="exam-question" class="question"></p>
+        <pre id="exam-code" class="code hidden"></pre>
+        <div id="exam-choices" class="choices"></div>
+        <div class="exam-nav">
+          <button id="exam-prev" class="btn">← 前へ</button>
+          <label class="checkbox"><input type="checkbox" id="exam-flag"> 後で見直す</label>
+          <button id="exam-next" class="btn">次へ →</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>問題一覧</h2>
+        <div id="exam-grid" class="exam-grid"></div>
+        <p class="legend"><span class="sw answered"></span>解答済み　<span class="sw flagged"></span>見直し　<span class="sw current"></span>表示中</p>
+      </div>
+      <div class="actions">
+        <button id="exam-quit" class="btn ghost">中断してホームへ</button>
+      </div>
+      <p class="hint">キーボード: 1〜4 で解答、← → で前後の問題へ</p>
+    </section>
+
+    <!-- 模擬試験の結果画面 -->
+    <section id="screen-exam-result" class="screen hidden">
+      <div class="card center">
+        <h2 id="exam-result-title">模擬試験の結果</h2>
+        <p id="exam-score" class="score"></p>
+        <p id="exam-verdict" class="verdict"></p>
+        <p id="exam-detail" class="muted"></p>
+        <p class="note">※ 本番の試験は IRT（項目応答理論）で採点されるため、正答率と得点は一致しません。目安としてご利用ください。</p>
+      </div>
+      <div class="card">
+        <h2>分野別の成績</h2>
+        <div id="exam-breakdown"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>解答と解説</h2>
+          <label class="checkbox"><input type="checkbox" id="exam-only-wrong"> 間違えた問題だけ</label>
+        </div>
+        <div id="exam-review"></div>
+      </div>
+      <div class="actions">
+        <button id="exam-retry-wrong" class="btn primary">間違えた問題を解き直す</button>
+        <button id="exam-home" class="btn">ホームに戻る</button>
+      </div>
+    </section>
+
+    <!-- 結果画面 -->
+    <section id="screen-result" class="screen hidden">
+      <div class="card center">
+        <h2>結果</h2>
+        <p id="result-score" class="score"></p>
+        <p id="result-message"></p>
+      </div>
+      <div class="card">
+        <h2>解答一覧</h2>
+        <ul id="result-list" class="result-list"></ul>
+      </div>
+      <div class="actions">
+        <button id="retry-wrong-btn" class="btn primary">間違えた問題だけ解き直す</button>
+        <button id="back-home-btn" class="btn">ホームに戻る</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+  <script>
+    // オフライン対応（https または localhost で開いたときだけ有効）
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
