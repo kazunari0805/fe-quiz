@@ -180,6 +180,32 @@ select {
 .rate-bar span { display: block; height: 100%; background: var(--primary); }
 .empty { color: var(--muted); margin: 0; }
 
+/* ---------- 試験の切替 ---------- */
+.exam-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.switch-btn {
+  flex: 1;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  padding: 10px 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.switch-btn.active { background: var(--primary); color: var(--primary-text); }
+.btn-group { display: contents; }
+
 /* ---------- 模擬試験 ---------- */
 .desc { margin: 0; font-size: 0.92rem; }
 .exam-types { margin: 8px 0 0; padding-left: 1.2em; font-size: 0.9rem; }

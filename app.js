@@ -1,33 +1,131 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "fe-quiz-records-v1";
+  // オフライン用キャッシュの更新中に、古い index.html と新しい app.js が組み合わさった場合は1回だけ再読込する
+  if (!document.getElementById("exam-switch") || typeof DM_QUESTIONS === "undefined") {
+    try {
+      if (!sessionStorage.getItem("quiz-reloaded")) {
+        sessionStorage.setItem("quiz-reloaded", "1");
+        location.reload();
+      }
+    } catch { /* 何もしない */ }
+    return;
+  }
+  try { sessionStorage.removeItem("quiz-reloaded"); } catch { /* 何もしない */ }
+
   const LABELS = ["ア", "イ", "ウ", "エ"];
   const ALL = "すべて";
+  const PASS_SCORE = 600;
+  const CURRENT_EXAM_KEY = "quiz-current-exam";
 
-  // ---------- 学習記録（localStorage） ----------
+  // ---------- 試験ごとの設定 ----------
+  // mocks: 模擬試験の種類。plan の順に出題する（本番の出題構成に合わせる）
+  const isFeSec = (q) => q.field === "科目B" && q.category === "情報セキュリティ";
+  const EXAMS = {
+    fe: {
+      name: "基本情報",
+      title: "基本情報 問題集",
+      questions: QUESTIONS,
+      recordsKey: "fe-quiz-records-v1",
+      examKey: "fe-quiz-exam-v1",
+      mocks: {
+        A: {
+          name: "科目A", minutes: 90,
+          desc: "60問・90分（テクノロジ系41問・マネジメント系7問・ストラテジ系12問）",
+          plan: [
+            { n: 41, match: (q) => q.field === "テクノロジ系" },
+            { n: 7, match: (q) => q.field === "マネジメント系" },
+            { n: 12, match: (q) => q.field === "ストラテジ系" },
+          ],
+        },
+        B: {
+          name: "科目B", minutes: 100,
+          desc: "20問・100分（アルゴリズムとプログラミング16問・情報セキュリティ4問）",
+          plan: [
+            { n: 16, match: (q) => q.field === "科目B" && !isFeSec(q) },
+            { n: 4, match: isFeSec },
+          ],
+        },
+      },
+      note: "",
+    },
+    dm: {
+      name: "データマネジメント",
+      title: "データマネジメント 問題集",
+      questions: DM_QUESTIONS,
+      recordsKey: "dm-quiz-records-v1",
+      examKey: "dm-quiz-exam-v1",
+      mocks: {
+        AB: {
+          name: "科目A・科目B", minutes: 120,
+          desc: "60問・120分（科目A 48問・科目B 12問）",
+          plan: [
+            { n: 12, match: (q) => q.field === "データマネジメント" },
+            { n: 12, match: (q) => q.field === "データ分析・利活用" },
+            { n: 8, match: (q) => q.field === "AI利活用" },
+            { n: 4, match: (q) => q.field === "データベース" },
+            { n: 4, match: (q) => q.field === "セキュリティ" },
+            { n: 8, match: (q) => q.field === "倫理・法規" },
+            { n: 12, match: (q) => q.field === "科目B" },
+          ],
+        },
+      },
+      note: "※ 2027年度に新設予定の試験です。問題数・試験時間は報道されている検討状況に基づく暫定の設定で、科目Aの分野ごとの配分は独自の想定です。問題は IPA のシラバス案 Ver.0.1 を参考にしたオリジナル問題です。",
+    },
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- 現在の試験 ----------
+  let current = "fe";
+  let conf = EXAMS.fe;
+  let QS = conf.questions;
+  let byId = new Map();
+  let records = {};
+
+  function loadCurrentExamKey() {
+    try {
+      const k = localStorage.getItem(CURRENT_EXAM_KEY);
+      return EXAMS[k] ? k : "fe";
+    } catch {
+      return "fe";
+    }
+  }
+
+  function setExam(key) {
+    current = EXAMS[key] ? key : "fe";
+    conf = EXAMS[current];
+    QS = conf.questions;
+    byId = new Map(QS.map((q) => [q.id, q]));
+    records = loadRecords();
+    selectedField = ALL;
+    try { localStorage.setItem(CURRENT_EXAM_KEY, current); } catch { /* 保存できなくても動作 */ }
+    document.title = conf.title;
+    $("home-link").textContent = conf.title;
+    renderSwitch();
+    renderMockCard();
+  }
+
+  // ---------- 学習記録（localStorage・試験ごと） ----------
   // records: { [id]: { tries, correct, lastCorrect } }
   function loadRecords() {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      return JSON.parse(localStorage.getItem(conf.recordsKey)) || {};
     } catch {
       return {};
     }
   }
   function saveRecords() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      localStorage.setItem(conf.recordsKey, JSON.stringify(records));
     } catch {
       /* 保存できない環境では記録なしで動作 */
     }
   }
-  let records = loadRecords();
 
   // ---------- 状態 ----------
   let selectedField = ALL;
   let session = null; // { items: [{q, order}], index, answers: [{q, chosen, ok}] }
-
-  const $ = (id) => document.getElementById(id);
 
   function shuffle(arr) {
     const a = arr.slice();
@@ -45,19 +143,59 @@
   }
 
   // ---------- ホーム ----------
+  function renderSwitch() {
+    const box = $("exam-switch");
+    box.innerHTML = "";
+    for (const [key, e] of Object.entries(EXAMS)) {
+      const b = document.createElement("button");
+      b.className = "switch-btn" + (key === current ? " active" : "");
+      b.textContent = e.name;
+      b.setAttribute("aria-pressed", key === current);
+      b.onclick = () => {
+        if (key === current) return;
+        setExam(key);
+        renderHome();
+      };
+      box.appendChild(b);
+    }
+  }
+
+  function renderMockCard() {
+    const list = $("exam-types");
+    list.innerHTML = "";
+    const buttons = $("exam-start-buttons");
+    buttons.innerHTML = "";
+    const many = Object.keys(conf.mocks).length > 1;
+    for (const [type, m] of Object.entries(conf.mocks)) {
+      const li = document.createElement("li");
+      li.innerHTML = "<strong></strong>　<span></span>";
+      li.firstChild.textContent = m.name;
+      li.lastChild.textContent = m.desc;
+      list.appendChild(li);
+
+      const b = document.createElement("button");
+      b.className = "btn primary";
+      b.textContent = many ? `${m.name}をはじめる` : "模擬試験をはじめる";
+      b.onclick = () => startExam(type);
+      buttons.appendChild(b);
+    }
+    $("exam-note").textContent = conf.note;
+    $("exam-note").classList.toggle("hidden", !conf.note);
+  }
+
   function fields() {
-    return [ALL, ...new Set(QUESTIONS.map((q) => q.field))];
+    return [ALL, ...new Set(QS.map((q) => q.field))];
   }
 
   function wrongQuestions() {
-    return QUESTIONS.filter((q) => records[q.id] && records[q.id].lastCorrect === false);
+    return QS.filter((q) => records[q.id] && records[q.id].lastCorrect === false);
   }
 
   function renderHome() {
     const box = $("field-options");
     box.innerHTML = "";
     for (const f of fields()) {
-      const n = f === ALL ? QUESTIONS.length : QUESTIONS.filter((q) => q.field === f).length;
+      const n = f === ALL ? QS.length : QS.filter((q) => q.field === f).length;
       const b = document.createElement("button");
       b.className = "chip" + (f === selectedField ? " active" : "");
       b.textContent = `${f}（${n}）`;
@@ -73,7 +211,7 @@
       const done = saved.answers.filter((a) => a !== null).length;
       const left = saved.endTime ? saved.endTime - Date.now() : saved.remainingMs;
       $("exam-resume-info").textContent =
-        `${examConf(saved.type).name}・${done}/${saved.ids.length}問解答済み・残り${fmtTime(left)}`;
+        `${mockConf(saved.type).name}・${done}/${saved.ids.length}問解答済み・残り${fmtTime(left)}`;
     }
     renderStats();
     showScreen("home");
@@ -81,7 +219,7 @@
 
   function renderStats() {
     const rows = fields().slice(1).map((f) => {
-      const qs = QUESTIONS.filter((q) => q.field === f);
+      const qs = QS.filter((q) => q.field === f);
       let tries = 0, correct = 0, done = 0;
       for (const q of qs) {
         const r = records[q.id];
@@ -100,7 +238,7 @@
     let html = '<table class="stats-table"><tr><th>分野</th><th>解いた問題</th><th>正答率</th></tr>';
     for (const r of rows) {
       const rate = r.tries ? Math.round((r.correct / r.tries) * 100) : null;
-      html += `<tr><td>${r.f}</td><td class="num">${r.done} / ${r.total}</td><td class="num">${
+      html += `<tr><td>${esc(r.f)}</td><td class="num">${r.done} / ${r.total}</td><td class="num">${
         rate === null ? "−" : rate + "%"
       }<span class="rate-bar"><span style="width:${rate || 0}%"></span></span></td></tr>`;
     }
@@ -229,31 +367,9 @@
     showScreen("result");
   }
 
-  // ---------- 模擬試験（科目A・科目B） ----------
-  const EXAM_KEY = "fe-quiz-exam-v1";
-  const isSec = (q) => q.field === "科目B" && q.category === "情報セキュリティ";
-  // 本番の出題構成に合わせた設定（plan の順に出題する）
-  const EXAM_TYPES = {
-    A: {
-      name: "科目A", minutes: 90,
-      plan: [
-        { n: 41, match: (q) => q.field === "テクノロジ系" },
-        { n: 7, match: (q) => q.field === "マネジメント系" },
-        { n: 12, match: (q) => q.field === "ストラテジ系" },
-      ],
-    },
-    B: {
-      name: "科目B", minutes: 100,
-      plan: [
-        { n: 16, match: (q) => q.field === "科目B" && !isSec(q) }, // アルゴリズムとプログラミング
-        { n: 4, match: isSec },                                    // 情報セキュリティ
-      ],
-    },
-  };
-  const PASS_SCORE = 600;
-  const byId = new Map(QUESTIONS.map((q) => [q.id, q]));
-  const examConf = (type) => EXAM_TYPES[type] || EXAM_TYPES.A;
-  const examMs = (type) => examConf(type).minutes * 60 * 1000;
+  // ---------- 模擬試験 ----------
+  const mockConf = (type) => conf.mocks[type] || Object.values(conf.mocks)[0];
+  const mockMs = (type) => mockConf(type).minutes * 60 * 1000;
 
   // exam: { type, ids, orders, answers: (元の選択肢index | null)[], flags: bool[], index,
   //         endTime（実行中）または remainingMs（中断中） }
@@ -263,13 +379,13 @@
 
   function saveExam() {
     try {
-      if (exam) localStorage.setItem(EXAM_KEY, JSON.stringify(exam));
-      else localStorage.removeItem(EXAM_KEY);
+      if (exam) localStorage.setItem(conf.examKey, JSON.stringify(exam));
+      else localStorage.removeItem(conf.examKey);
     } catch { /* 保存できない環境では再開機能なし */ }
   }
   function loadExam() {
     try {
-      const e = JSON.parse(localStorage.getItem(EXAM_KEY));
+      const e = JSON.parse(localStorage.getItem(conf.examKey));
       if (e && Array.isArray(e.ids) && e.ids.every((id) => byId.has(id))) return e;
     } catch { /* 壊れたデータは無視 */ }
     return null;
@@ -287,19 +403,19 @@
   }
 
   function buildExamQuestions(type) {
-    const { plan } = examConf(type);
+    const { plan } = mockConf(type);
     const total = plan.reduce((s, p) => s + p.n, 0);
     const picked = [];
     for (const p of plan) {
-      picked.push(...shuffle(QUESTIONS.filter(p.match)).slice(0, p.n));
+      picked.push(...shuffle(QS.filter(p.match)).slice(0, p.n));
     }
-    // ある区分の問題が足りないときは、同じ科目のほかの区分から補う
+    // ある区分の問題が足りないときは、同じ試験のほかの区分から補う
     if (picked.length < total) {
       const used = new Set(picked.map((q) => q.id));
-      const rest = shuffle(QUESTIONS.filter((q) => !used.has(q.id) && plan.some((p) => p.match(q))));
+      const rest = shuffle(QS.filter((q) => !used.has(q.id) && plan.some((p) => p.match(q))));
       picked.push(...rest.slice(0, total - picked.length));
     }
-    return picked; // plan の順（科目A：テクノロジ → マネジメント → ストラテジ、科目B：アルゴリズム → セキュリティ）
+    return picked; // plan の順に並ぶ
   }
 
   function startExam(type) {
@@ -313,7 +429,7 @@
       answers: qs.map(() => null),
       flags: qs.map(() => false),
       index: 0,
-      endTime: Date.now() + examMs(type),
+      endTime: Date.now() + mockMs(type),
     };
     saveExam();
     openExam();
@@ -429,8 +545,8 @@
 
   function submitExam() {
     clearInterval(timerId);
-    const type = exam.type || "A";
-    const usedMs = examMs(type) - Math.max(0, remainingMs());
+    const type = exam.type;
+    const usedMs = mockMs(type) - Math.max(0, remainingMs());
     const items = exam.ids.map((id, i) => {
       const q = byId.get(id);
       const chosen = exam.answers[i];
@@ -468,7 +584,7 @@
     const score = Math.round((correct / items.length) * 1000);
     const pass = score >= PASS_SCORE;
 
-    $("exam-result-title").textContent = `模擬試験の結果（${examConf(lastExam.type).name}）`;
+    $("exam-result-title").textContent = `模擬試験の結果（${conf.name}・${mockConf(lastExam.type).name}）`;
     $("exam-score").textContent = `${score} 点`;
     const v = $("exam-verdict");
     v.textContent = pass ? "合格ライン到達（600点以上）" : `合格ラインまであと ${PASS_SCORE - score} 点`;
@@ -532,7 +648,7 @@
 
   // ---------- イベント ----------
   $("start-btn").onclick = () => {
-    const pool = selectedField === ALL ? QUESTIONS : QUESTIONS.filter((q) => q.field === selectedField);
+    const pool = selectedField === ALL ? QS : QS.filter((q) => q.field === selectedField);
     const count = Number($("count-select").value);
     const picked = shuffle(pool).slice(0, count > 0 ? count : pool.length);
     startSession(picked);
@@ -550,8 +666,6 @@
     else renderHome();
   };
 
-  $("exam-start-btn").onclick = () => startExam("A");
-  $("exam-b-start-btn").onclick = () => startExam("B");
   $("exam-resume-btn").onclick = resumeExam;
   $("exam-prev").onclick = () => goExam(exam.index - 1);
   $("exam-next").onclick = () => goExam(exam.index + 1);
@@ -572,7 +686,7 @@
     startSession(lastExam.items.filter((it) => !it.ok).map((it) => it.q));
   $("exam-home").onclick = renderHome;
   $("reset-btn").onclick = () => {
-    if (confirm("学習記録をすべて削除します。よろしいですか？")) {
+    if (confirm(`「${conf.name}」の学習記録をすべて削除します。よろしいですか？`)) {
       records = {};
       saveRecords();
       renderHome();
@@ -596,5 +710,6 @@
     }
   });
 
+  setExam(loadCurrentExamKey());
   renderHome();
 })();

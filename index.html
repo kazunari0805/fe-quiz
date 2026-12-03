@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>基本情報 問題集</title>
-  <meta name="description" content="基本情報技術者試験の問題集・模擬試験アプリ">
+  <meta name="description" content="基本情報技術者試験・データマネジメント試験の問題集・模擬試験アプリ">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#1e222a" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="基本情報">
+  <meta name="apple-mobile-web-app-title" content="試験問題集">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,6 +23,8 @@
   <main id="app">
     <!-- ホーム画面 -->
     <section id="screen-home" class="screen">
+      <div id="exam-switch" class="exam-switch" role="group" aria-label="試験の種類"></div>
+
       <div class="card">
         <h2>出題設定</h2>
         <div class="form-row">
@@ -50,13 +52,10 @@
       <div class="card">
         <h2>模擬試験</h2>
         <p class="desc">本番と同じ問題数・試験時間・出題配分で解きます。解答中は正誤を表示せず、提出後にまとめて採点します。</p>
-        <ul class="exam-types">
-          <li><strong>科目A</strong>　60問・90分（テクノロジ系41問・マネジメント系7問・ストラテジ系12問）</li>
-          <li><strong>科目B</strong>　20問・100分（アルゴリズムとプログラミング16問・情報セキュリティ4問）</li>
-        </ul>
+        <ul id="exam-types" class="exam-types"></ul>
+        <p id="exam-note" class="note hidden"></p>
         <div class="actions">
-          <button id="exam-start-btn" class="btn primary">科目Aをはじめる</button>
-          <button id="exam-b-start-btn" class="btn primary">科目Bをはじめる</button>
+          <span id="exam-start-buttons" class="btn-group"></span>
           <button id="exam-resume-btn" class="btn hidden">中断した試験を再開（<span id="exam-resume-info"></span>）</button>
         </div>
       </div>
@@ -170,6 +169,7 @@
   </main>
 
   <script src="questions.js"></script>
+  <script src="dm_questions.js"></script>
   <script src="app.js"></script>
   <script>
     // オフライン対応（https または localhost で開いたときだけ有効）

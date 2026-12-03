@@ -2,13 +2,14 @@
 // 方式：保存済みのファイルをすぐに返しつつ、裏で最新版を取得して保存し直す（stale-while-revalidate）。
 // そのため、問題やアプリを更新すると、次に開いたときに反映される。
 // ファイル構成を変えたときは CACHE の番号を上げること。
-const CACHE = "fe-quiz-v1";
+const CACHE = "fe-quiz-v2";
 const FILES = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./questions.js",
+  "./dm_questions.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
